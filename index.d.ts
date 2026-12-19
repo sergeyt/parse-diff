@@ -10,6 +10,7 @@ declare namespace parse {
         index?: string[];
         deleted?: true;
         new?: true;
+        binary?: true;
     }
     interface Chunk {
         content: string;
