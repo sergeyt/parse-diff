@@ -272,7 +272,16 @@ const parse = (input?: string | null): parse.File[] => {
 const fileNameDiffRegex =
   /(a|i|w|c|o|1|2)\/.*(?=["']? ["']?(b|i|w|c|o|1|2)\/)|(b|i|w|c|o|1|2)\/.*$/g;
 const gitFileHeaderRegex = /^(a|b|i|w|c|o|1|2)\//;
+// A real `diff` header line is short. The greedy `.*` plus lookahead in
+// fileNameDiffRegex backtracks quadratically on a long run of `a/` with no
+// closing ` b/` token, so an oversized header line would block the event
+// loop. Lines past this bound are not valid git headers, so skip filename
+// extraction for them rather than feed them to the regex.
+const MAX_DIFF_HEADER_LENGTH = 4096;
 const parseFiles = (line?: string) => {
+  if (line && line.length > MAX_DIFF_HEADER_LENGTH) {
+    return undefined;
+  }
   const fileNames = line?.match(fileNameDiffRegex);
   return fileNames?.map((fileName) =>
     fileName.replace(gitFileHeaderRegex, "").replace(/("|')$/, "")

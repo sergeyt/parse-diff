@@ -737,4 +737,22 @@ index 123..456 789
       );
     });
   });
+
+  describe("malformed diff header", () => {
+    it("should not hang on a long run of a/ with no b/ token (ReDoS)", () => {
+      // fileNameDiffRegex backtracked quadratically on a `diff` header line
+      // that is `a/` repeated with no closing ` b/` (~64 KB took ~2.3 s).
+      const header = "diff --git " + "a/".repeat(50000);
+      const start = Date.now();
+      const files = parse(header);
+      assert.ok(Date.now() - start < 500);
+      assert.strictEqual(files.length, 1);
+    });
+
+    it("still parses a normal git header", () => {
+      const files = parse("diff --git a/file b/file\n--- a/file\n+++ b/file");
+      assert.strictEqual(files[0].from, "file");
+      assert.strictEqual(files[0].to, "file");
+    });
+  });
 });
