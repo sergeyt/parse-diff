@@ -269,14 +269,36 @@ const parse = (input?: string | null): parse.File[] => {
   return files;
 };
 
-const fileNameDiffRegex =
-  /(a|i|w|c|o|1|2)\/.*(?=["']? ["']?(b|i|w|c|o|1|2)\/)|(b|i|w|c|o|1|2)\/.*$/g;
 const gitFileHeaderRegex = /^(a|b|i|w|c|o|1|2)\//;
-const parseFiles = (line?: string) => {
-  const fileNames = line?.match(fileNameDiffRegex);
-  return fileNames?.map((fileName) =>
-    fileName.replace(gitFileHeaderRegex, "").replace(/("|')$/, "")
-  );
+const cleanFileName = (fileName: string) =>
+  fileName.replace(gitFileHeaderRegex, "").replace(/("|')$/, "");
+
+// Splits a `diff` header on its last ` b/` style separator. This scans the line
+// a fixed number of times instead of using one regex with a greedy `.*` and a
+// lookahead, which took quadratic time on headers without a separator.
+const parseFiles = (headerLine?: string): string[] | undefined => {
+  if (!headerLine) return undefined;
+  const line = headerLine.replace(/\r$/, "");
+
+  const start = line.search(/[abiwco12]\//);
+  if (start < 0) return undefined;
+
+  // `b/` is only ever a "to" prefix, so there is no "from" name to split off.
+  if (line[start] !== "b") {
+    let separator = -1;
+    for (const match of line.matchAll(/ ["']?[biwco12]\//g)) {
+      separator = match.index;
+    }
+    if (separator >= start + 2) {
+      const from = line.slice(start, separator);
+      const to = line.slice(separator).replace(/^ ["']?/, "");
+      return [cleanFileName(from), cleanFileName(to)];
+    }
+  }
+
+  const rest = line.slice(start);
+  const to = rest.search(/[biwco12]\//);
+  return to < 0 ? undefined : [cleanFileName(rest.slice(to))];
 };
 
 const qoutedFileNameRegex = /^\\?['"]|\\?['"]$/g;
