@@ -25,7 +25,9 @@ for (const file of files) {
 ```
 
 Git's `Binary files … differ` and `GIT binary patch` headers set
-`file.binary` to `true`. Other files omit this property.
+`file.binary` to `true`. Other files omit this property. Git prints no
+such header for a binary file that is only renamed or changes mode, so those
+files omit it too.
 
 Types are bundled with the package. Use `import parse = require("parse-diff")`
 if your `tsconfig.json` has neither `esModuleInterop` nor

@@ -221,7 +221,7 @@ const parse = (input?: string | null): parse.File[] => {
     [/^old mode (\d+)$/, oldMode],
     [/^new mode (\d+)$/, newMode],
     [/^index\s[\da-zA-Z]+\.\.[\da-zA-Z]+(\s(\d+))?$/, index],
-    [/^Binary files [^\r\n]+ and [^\r\n]+ differ\r?$/, binary],
+    [/^Binary files [^\r\n]+ differ\r?$/, binary],
     [/^GIT binary patch\r?$/, binary],
     [/^---\s/, fromFile],
     [/^\+\+\+\s/, toFile],

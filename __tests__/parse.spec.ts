@@ -825,6 +825,14 @@ index 123..456 789
       assert.strictEqual(file.to, "new.png");
     });
 
+    it("should not hang on a malformed binary summary (ReDoS)", () => {
+      const summary = `Binary files ${" and ".repeat(50000)}`;
+      const start = Date.now();
+      const [file] = parse(`diff --git a/x b/x\n${summary}`);
+      assert.ok(Date.now() - start < 500);
+      assert.ok(!("binary" in file));
+    });
+
     it("still parses a normal git header", () => {
       const files = parse("diff --git a/file b/file\n--- a/file\n+++ b/file");
       assert.strictEqual(files[0].from, "file");
