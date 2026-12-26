@@ -742,11 +742,42 @@ index 123..456 789
     it("should not hang on a long run of a/ with no b/ token (ReDoS)", () => {
       // fileNameDiffRegex backtracked quadratically on a `diff` header line
       // that is `a/` repeated with no closing ` b/` (~64 KB took ~2.3 s).
-      const header = "diff --git " + "a/".repeat(50000);
+      const header = `diff --git ${"a/".repeat(50000)}`;
       const start = Date.now();
       const files = parse(header);
       assert.ok(Date.now() - start < 500);
       assert.strictEqual(files.length, 1);
+    });
+
+    it("should not hang on many moderately long header lines (ReDoS)", () => {
+      // Each line is under 4 KB, so a per-line length cap would not help.
+      const header = `diff --git ${"a/".repeat(2000)}`;
+      const start = Date.now();
+      const files = parse(Array(512).fill(header).join("\n"));
+      assert.ok(Date.now() - start < 500);
+      assert.strictEqual(files.length, 512);
+    });
+
+    it("should not hang on a hunk header without a file header (ReDoS)", () => {
+      const start = Date.now();
+      const files = parse(`@@ -1 +1 @@ ${"a/".repeat(50000)}`);
+      assert.ok(Date.now() - start < 500);
+      assert.strictEqual(files.length, 1);
+    });
+
+    it("should parse file names from a very long header", () => {
+      const path = `${"dir/".repeat(2000)}image.png`;
+      const [file] = parse(
+        `diff --git a/${path} b/${path}\nBinary files differ`
+      );
+      assert.strictEqual(file.from, path);
+      assert.strictEqual(file.to, path);
+    });
+
+    it("should parse file names from a header with a CRLF line ending", () => {
+      const [file] = parse("diff --git a/old.png b/new.png\r\n");
+      assert.strictEqual(file.from, "old.png");
+      assert.strictEqual(file.to, "new.png");
     });
 
     it("still parses a normal git header", () => {

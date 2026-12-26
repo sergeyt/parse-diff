@@ -269,23 +269,36 @@ const parse = (input?: string | null): parse.File[] => {
   return files;
 };
 
-const fileNameDiffRegex =
-  /(a|i|w|c|o|1|2)\/.*(?=["']? ["']?(b|i|w|c|o|1|2)\/)|(b|i|w|c|o|1|2)\/.*$/g;
 const gitFileHeaderRegex = /^(a|b|i|w|c|o|1|2)\//;
-// A real `diff` header line is short. The greedy `.*` plus lookahead in
-// fileNameDiffRegex backtracks quadratically on a long run of `a/` with no
-// closing ` b/` token, so an oversized header line would block the event
-// loop. Lines past this bound are not valid git headers, so skip filename
-// extraction for them rather than feed them to the regex.
-const MAX_DIFF_HEADER_LENGTH = 4096;
-const parseFiles = (line?: string) => {
-  if (line && line.length > MAX_DIFF_HEADER_LENGTH) {
-    return undefined;
+const cleanFileName = (fileName: string) =>
+  fileName.replace(gitFileHeaderRegex, "").replace(/("|')$/, "");
+
+// Splits a `diff` header on its last ` b/` style separator. This scans the line
+// a fixed number of times instead of using one regex with a greedy `.*` and a
+// lookahead, which took quadratic time on headers without a separator.
+const parseFiles = (headerLine?: string): string[] | undefined => {
+  if (!headerLine) return undefined;
+  const line = headerLine.replace(/\r$/, "");
+
+  const start = line.search(/[abiwco12]\//);
+  if (start < 0) return undefined;
+
+  // `b/` is only ever a "to" prefix, so there is no "from" name to split off.
+  if (line[start] !== "b") {
+    let separator = -1;
+    for (const match of line.matchAll(/ ["']?[biwco12]\//g)) {
+      separator = match.index;
+    }
+    if (separator >= start + 2) {
+      const from = line.slice(start, separator);
+      const to = line.slice(separator).replace(/^ ["']?/, "");
+      return [cleanFileName(from), cleanFileName(to)];
+    }
   }
-  const fileNames = line?.match(fileNameDiffRegex);
-  return fileNames?.map((fileName) =>
-    fileName.replace(gitFileHeaderRegex, "").replace(/("|')$/, "")
-  );
+
+  const rest = line.slice(start);
+  const to = rest.search(/[biwco12]\//);
+  return to < 0 ? undefined : [cleanFileName(rest.slice(to))];
 };
 
 const qoutedFileNameRegex = /^\\?['"]|\\?['"]$/g;
