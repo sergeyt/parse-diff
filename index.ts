@@ -12,6 +12,7 @@ namespace parse {
     index?: string[];
     deleted?: true;
     new?: true;
+    binary?: true;
   }
 
   export interface Chunk {
@@ -129,6 +130,10 @@ const parse = (input?: string | null): parse.File[] => {
     }
   };
 
+  const binary: Handler = () => {
+    if (currentFile && !currentFile.chunks.length) currentFile.binary = true;
+  };
+
   const fromFile: Handler = (line) => {
     restart().from = parseOldOrNewFile(line);
   };
@@ -216,6 +221,8 @@ const parse = (input?: string | null): parse.File[] => {
     [/^old mode (\d+)$/, oldMode],
     [/^new mode (\d+)$/, newMode],
     [/^index\s[\da-zA-Z]+\.\.[\da-zA-Z]+(\s(\d+))?$/, index],
+    [/^Binary files [^\r\n]+ differ\r?$/, binary],
+    [/^GIT binary patch\r?$/, binary],
     [/^---\s/, fromFile],
     [/^\+\+\+\s/, toFile],
     [/^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s@@/, chunk],

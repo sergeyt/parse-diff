@@ -93,6 +93,51 @@ Binary files a/Artsy_Tests/ReferenceImages/ARTopMenuViewControllerSpec/selects '
     );
     assert.strictEqual(file.oldMode, "100644");
     assert.strictEqual(file.newMode, "100644");
+    assert.strictEqual(file.binary, true);
+  });
+
+  it("should recognize binary summaries with unquoted Unicode separators", () => {
+    for (const name of ["a\u2028b", "a\u2029b"]) {
+      const diff = `diff --git a/${name} b/${name}
+Binary files a/${name} and b/${name} differ`;
+      assert.strictEqual(parse(diff)[0].binary, true);
+    }
+  });
+
+  it("should distinguish Git binary patches from the next text diff", () => {
+    const diff = `\
+diff --git a/image.bin b/image.bin
+new file mode 100644
+index 0000000..f9e371f
+GIT binary patch
+literal 4
+LcmZR\`ODzWg0*?Vp
+
+literal 0
+HcmV?d00001
+
+diff --git a/notes b/notes
+--- a/notes
++++ b/notes
+@@ -1,2 +1,2 @@
+ GIT binary patch
+-old
++Binary files a/x and b/x differ\
+`;
+    const files = parse(diff);
+    assert.strictEqual(files.length, 2);
+    const [image, notes] = files;
+    assert.strictEqual(image.binary, true);
+    assert.strictEqual(image.new, true);
+    assert.strictEqual(image.from, "/dev/null");
+    assert.strictEqual(image.to, "image.bin");
+    assert.strictEqual(image.chunks.length, 0);
+    assert.strictEqual(image.additions, 0);
+    assert.strictEqual(image.deletions, 0);
+    assert.ok(!("binary" in notes));
+    assert.strictEqual(notes.chunks.length, 1);
+    assert.strictEqual(notes.additions, 1);
+    assert.strictEqual(notes.deletions, 1);
   });
 
   it("should parse diff with new file mode line", () => {
@@ -778,6 +823,14 @@ index 123..456 789
       const [file] = parse("diff --git a/old.png b/new.png\r\n");
       assert.strictEqual(file.from, "old.png");
       assert.strictEqual(file.to, "new.png");
+    });
+
+    it("should not hang on a malformed binary summary (ReDoS)", () => {
+      const summary = `Binary files ${" and ".repeat(50000)}`;
+      const start = Date.now();
+      const [file] = parse(`diff --git a/x b/x\n${summary}`);
+      assert.ok(Date.now() - start < 500);
+      assert.ok(!("binary" in file));
     });
 
     it("still parses a normal git header", () => {
