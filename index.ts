@@ -122,9 +122,9 @@ const parse = (input?: string | null): parse.File[] => {
     restart().newMode = match[1];
   };
 
-  const index: Handler = (line, match) => {
+  const index: Handler = (_, match) => {
     const file = restart();
-    file.index = line.split(" ").slice(1);
+    file.index = match[0].split(" ").slice(1);
     if (match[1]) {
       file.oldMode = file.newMode = match[1].trim();
     }
@@ -237,8 +237,9 @@ const parse = (input?: string | null): parse.File[] => {
   ];
 
   const parseContentLine = (line: string) => {
+    const text = line.replace(/\r$/, "");
     for (const [pattern, handler] of schemaContent) {
-      const match = line.match(pattern);
+      const match = text.match(pattern);
       if (match) {
         handler(line, match);
         break;
@@ -253,8 +254,9 @@ const parse = (input?: string | null): parse.File[] => {
   };
 
   const parseHeaderLine = (line: string) => {
+    const text = line.replace(/\r$/, "");
     for (const [pattern, handler] of schemaHeaders) {
-      const match = line.match(pattern);
+      const match = text.match(pattern);
       if (match) {
         handler(line, match);
         break;
