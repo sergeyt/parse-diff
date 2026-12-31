@@ -335,6 +335,71 @@ index 123..456 789
     );
   });
 
+  it("should parse diff with CRLF line endings", () => {
+    const diff = `\
+diff --git a/file1 b/file1
+index 123..456 789
+--- a/file1
++++ b/file1
+@@ -1 +1 @@
+-line1
+\\ No newline at end of file
++line2
+\\ No newline at end of file
+diff --git a/file2 b/file2
+new file mode 100644
+index 000..789
+--- /dev/null
++++ b/file2
+@@ -0,0 +1 @@
++line1
+diff --git a/file3 b/file3
+deleted file mode 100644
+index 789..000
+diff --git a/file4 b/file4
+old mode 100644
+new mode 100755
+`.replaceAll("\n", "\r\n");
+    const files = parse(diff);
+    assert.strictEqual(files.length, 4);
+    const [changed, added, deleted, chmod] = files;
+    assert.deepStrictEqual(changed.index, ["123..456", "789"]);
+    assert.strictEqual(changed.oldMode, "789");
+    assert.strictEqual(changed.newMode, "789");
+    assert.strictEqual(changed.deletions, 1);
+    assert.strictEqual(changed.additions, 1);
+    assert.strictEqual(changed.chunks[0].content, "@@ -1 +1 @@\r");
+    assert.deepStrictEqual(
+      changed.chunks[0].changes.map(({ type, content }) => [type, content]),
+      [
+        ["del", "-line1\r"],
+        ["del", "\\ No newline at end of file\r"],
+        ["add", "+line2\r"],
+        ["add", "\\ No newline at end of file\r"],
+      ]
+    );
+    assert.strictEqual(added.new, true);
+    assert.strictEqual(added.newMode, "100644");
+    assert.strictEqual(added.from, "/dev/null");
+    assert.strictEqual(added.to, "file2");
+    assert.strictEqual(added.additions, 1);
+    assert.strictEqual(deleted.deleted, true);
+    assert.strictEqual(deleted.oldMode, "100644");
+    assert.strictEqual(deleted.from, "file3");
+    assert.strictEqual(deleted.to, "/dev/null");
+    assert.strictEqual(chmod.oldMode, "100644");
+    assert.strictEqual(chmod.newMode, "100755");
+  });
+
+  it("should not treat a CRLF patch separator as a file header", () => {
+    const files = parse(
+      "Subject: [PATCH] x\r\n---\r\n file1 | 1 +\r\n\r\ndiff --git a/file1 b/file1\r\n"
+    );
+    assert.strictEqual(files.length, 1);
+    assert.strictEqual(files[0].from, "file1");
+    assert.strictEqual(files[0].to, "file1");
+  });
+
   it("should parse gnu sample diff", () => {
     const diff = `\
 --- lao	2002-02-21 23:30:39.942229878 -0800
