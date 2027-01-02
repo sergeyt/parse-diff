@@ -276,9 +276,41 @@ const parse = (input?: string | null): parse.File[] => {
   return files;
 };
 
+// Git puts a file name in double quotes and escapes it like a C string if it
+// has a quote, a backslash, a control character or, unless `core.quotePath` is
+// off, a non-ASCII character. Octal escapes stand for the bytes of its UTF-8.
+const controlBytes: Record<string, number> = {
+  a: 7,
+  b: 8,
+  t: 9,
+  n: 10,
+  v: 11,
+  f: 12,
+  r: 13,
+};
+const unescapeFileName = (fileName: string) => {
+  const percentEncoded = fileName
+    .replace(/%/g, "%25")
+    .replace(/\\([0-3][0-7]{2}|[abtnvfr"\\])/g, (_, code: string) => {
+      const byte =
+        code.length === 3
+          ? parseInt(code, 8)
+          : (controlBytes[code] ?? code.charCodeAt(0));
+      return `%${byte.toString(16).padStart(2, "0")}`;
+    });
+  try {
+    return decodeURIComponent(percentEncoded);
+  } catch {
+    return fileName; // The name is not UTF-8.
+  }
+};
+
 const gitFileHeaderRegex = /^(a|b|i|w|c|o|1|2)\//;
-const cleanFileName = (fileName: string) =>
-  fileName.replace(gitFileHeaderRegex, "").replace(/("|')$/, "");
+const cleanFileName = (fileName: string) => {
+  const name = fileName.replace(gitFileHeaderRegex, "");
+  const unquoted = name.replace(/("|')$/, "");
+  return name.endsWith('"') ? unescapeFileName(unquoted) : unquoted;
+};
 
 // Splits a `diff` header on its last ` b/` style separator. This scans the line
 // a fixed number of times instead of using one regex with a greedy `.*` and a
@@ -312,9 +344,10 @@ const qoutedFileNameRegex = /^\\?['"]|\\?['"]$/g;
 const parseOldOrNewFile = (line: string) => {
   let fileName = leftTrimChars(line, "-+").trim();
   fileName = removeTimeStamp(fileName);
-  return fileName
+  const unquoted = fileName
     .replace(qoutedFileNameRegex, "")
     .replace(gitFileHeaderRegex, "");
+  return fileName.endsWith('"') ? unescapeFileName(unquoted) : unquoted;
 };
 
 const leftTrimChars = (string: string, trimmingChars: string | RegExp) => {
