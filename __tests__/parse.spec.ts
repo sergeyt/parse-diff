@@ -531,10 +531,67 @@ index 9daeafb..88bd214 100644
     const files = parse(diff);
     assert.strictEqual(files.length, 1);
     const [file] = files;
-    assert.strictEqual(file.from, `file \\"space\\"`);
-    assert.strictEqual(file.to, `file \\"space\\"`);
+    assert.strictEqual(file.from, 'file "space"');
+    assert.strictEqual(file.to, 'file "space"');
     assert.strictEqual(file.oldMode, "100644");
     assert.strictEqual(file.newMode, "100644");
+  });
+
+  it("should decode non-ASCII file names that git quotes", () => {
+    const diff = String.raw`diff --git "a/\327\251\327\234\327\225\327\235.txt" "b/\327\251\327\234\327\225\327\235.txt"
+index 422c2b7..0f7bc76 100644
+--- "a/\327\251\327\234\327\225\327\235.txt"
++++ "b/\327\251\327\234\327\225\327\235.txt"
+@@ -1 +1 @@
+-a
++b
+diff --git a/cafe.txt "b/caf\303\251.txt"
+similarity index 100%
+rename from cafe.txt
+rename to "caf\303\251.txt"`;
+    const files = parse(diff);
+    assert.strictEqual(files.length, 2);
+    const [edited, renamed] = files;
+    assert.strictEqual(edited.from, "\u05e9\u05dc\u05d5\u05dd.txt");
+    assert.strictEqual(edited.to, "\u05e9\u05dc\u05d5\u05dd.txt");
+    assert.strictEqual(renamed.from, "cafe.txt");
+    assert.strictEqual(renamed.to, "caf\u00e9.txt");
+  });
+
+  it("should decode every escape in quoted file names", () => {
+    const names = [
+      [String.raw`a\"b\\c`, 'a"b\\c'],
+      [String.raw`\a\b\t\n\v\f\r\001\177`, "\x07\b\t\n\v\f\r\x01\x7f"],
+      [String.raw`back\\303\\251slash`, String.raw`back\303\251slash`],
+      [String.raw`\327\251 \360\237\230\200`, "\u05e9 \u{1f600}"],
+      ['caf\u00e9\\"', 'caf\u00e9"'],
+      [String.raw`100% \327\251%41`, "100% \u05e9%41"],
+      // A Latin-1 name can't be decoded, so it stays as git wrote it.
+      [String.raw`caf\351\t`, String.raw`caf\351\t`],
+    ];
+    for (const [quoted, name] of names) {
+      const header = `diff --git "a/${quoted}" "b/${quoted}"`;
+      const [modeChange] = parse(`${header}\nold mode 100644\nnew mode 100755`);
+      assert.strictEqual(modeChange.from, name);
+      assert.strictEqual(modeChange.to, name);
+      const [edit] = parse(`--- "a/${quoted}"\n+++ "b/${quoted}"`);
+      assert.strictEqual(edit.from, name);
+      assert.strictEqual(edit.to, name);
+    }
+  });
+
+  it("should keep backslashes in file names without double quotes", () => {
+    const name = String.raw`src\new.txt`;
+    for (const diff of [
+      `diff -u a/${name} b/${name}`,
+      `--- a/${name}\n+++ b/${name}`,
+      `diff -u 'a/${name}' 'b/${name}'`,
+      `--- 'a/${name}'\n+++ 'b/${name}'`,
+    ]) {
+      const [file] = parse(diff);
+      assert.strictEqual(file.from, name);
+      assert.strictEqual(file.to, name);
+    }
   });
 
   it("should parse files with additional '-' and '+'", () => {
